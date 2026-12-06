@@ -36,7 +36,7 @@ my ($allUdIds, $rowsWithExtraCols) = readInputFile("$filesDir/$GENES_FILE_NAME")
 
 # write user's IDs to temp table
 my $tmpTblNm = "UdInputIds_$$";
-writeUdIdsToTempTable($dbh, $allUdIds, $tmpTblNm);
+writeUdIdsToTempTable($dbh, $allUdIds, $tmpTblNm, 'input_id');
 
 my $projectId = $ENV{PROJECT_ID};
 
@@ -78,21 +78,6 @@ sub readInputFile {
     validationError("Exceeded maximum allowed IDs (1M)") if scalar(@$allUdIds) > 1000000;  # protect memory from abuse. 1M is ~10% of all veupath genes
   }
   return ($allUdIds, $rowsWithExtraCols);
-}
-
-sub writeUdIdsToTempTable {
-  my ($dbh, $allUdIds, $tblName) = @_;
-
-  # use postgres's TEMP TABLE feature so no cleanup will be needed
-  $dbh->do("CREATE TEMP TABLE $tblName (input_id TEXT)");
-  my $tmpSth = $dbh->prepare("INSERT INTO $tblName VALUES (?)");
-  my $tmpBatchExecutor = new DbiBatchExecutor(100, 1000);
-  my @tmpIdArray;
-  foreach my $udId (@$allUdIds) {
-    push(@tmpIdArray, $udId);
-    $tmpBatchExecutor->periodicallyExecuteBatch($dbh, $tmpSth, 0, [SQL_VARCHAR], \@tmpIdArray);
-  }
-  $tmpBatchExecutor->periodicallyExecuteBatch($dbh, $tmpSth, 1, [SQL_VARCHAR], \@tmpIdArray);
 }
 
 sub validateUdIds {
