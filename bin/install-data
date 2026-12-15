@@ -42,7 +42,9 @@ my $projectId = $ENV{PROJECT_ID};
 
 # join temp table with the usual suspects to find valid IDs and stats
 my @validationStats = validateUdIds($projectId, $tmpTblNm);
+
 my ($validGeneIds, $validUdIdCount, $numberNotFound, $numNonUnique, $numberIdentical, $organisms, $otherProjects, $numberTranscripts) = @validationStats;
+
 
 validationError("No IDs in your dataset mapped to a valid $projectId gene ID") unless scalar(@$validGeneIds);
 
@@ -103,7 +105,7 @@ matched as (
                case when gid.id = gid.gene then 1 else 0 end as is_identity_mapping,  -- the table's id, so input case doesn't matter
                0 as is_transcript
         from inputs i
-        join webready.geneid_p gid on lower(gid.id) = lower(i.input_id)
+        join apidbtuning.geneid gid on lower(gid.id) = lower(i.input_id)
         where gid.project_id = '$projectId'
         union all
         -- transcript IDs are not in geneid_p.  map them to their gene
@@ -125,7 +127,7 @@ other as (
     select i.input_id,
            string_agg(distinct gid.project_id, ', ' order by gid.project_id) as other_projects
     from inputs i
-    join webready.geneid_p gid on lower(gid.id) = lower(i.input_id)
+    join apidbtuning.geneid gid on lower(gid.id) = lower(i.input_id)
     where gid.project_id <> '$projectId'
     group by i.input_id
 )
@@ -175,7 +177,7 @@ order by m.gene
   }
   $inputSth->finish();
   close($inputDebugFh) if $inputDebugFh;
-
+  
   my @validGeneIds;  # distinct genes that input IDs uniquely mapped to
   my %organisms;
   my $geneSth = $dbh->prepare($geneIdSql);
