@@ -37,7 +37,6 @@ my ($allUdIds, $rowsWithExtraCols) = readInputFile("$filesDir/$GENES_FILE_NAME")
 # write user's IDs to temp table
 my $tmpTblNm = "UdInputIds_$$";
 writeUdIdsToTempTable($dbh, $allUdIds, $tmpTblNm, 'input_id');
-
 my $projectId = $ENV{PROJECT_ID};
 
 # join temp table with the usual suspects to find valid IDs and stats
@@ -48,10 +47,10 @@ my ($validGeneIds, $validUdIdCount, $numberNotFound, $numNonUnique, $numberIdent
 
 validationError("No IDs in your dataset mapped to a valid $projectId gene ID") unless scalar(@$validGeneIds);
 
-writeLoadedRowsDebugFile($validGeneIds);  # written even if the load below is skipped
+#writeLoadedRowsDebugFile($validGeneIds);  # written even if the load below is skipped
 
 # insert validated and mapped gene IDs into UD_GeneId table
-loadValidGeneIds($validGeneIds, $ENV{DB_SCHEMA});
+#loadValidGeneIds($validGeneIds, $ENV{DB_SCHEMA});
 
 $dbh->disconnect();
 
@@ -85,12 +84,11 @@ sub readInputFile {
 sub validateUdIds {
   my ($projectId, $tmpTblNm) = @_;
 
+  my $start = time;
+  print STDERR "Validating user IDs\n";
   # one row per (input ID, organism) with a match in this project.
   # geneid_p is partitioned by organism, so uniqueness is judged within each organism.
   my $matchedCtes = "
-inputs as (
-    select distinct input_id from $tmpTblNm
-),
 matched as (
     select c.input_id,
            c.org_abbrev,
@@ -104,7 +102,7 @@ matched as (
         select i.input_id, gid.org_abbrev, gid.gene,
                case when gid.id = gid.gene then 1 else 0 end as is_identity_mapping,  -- the table's id, so input case doesn't matter
                0 as is_transcript
-        from inputs i
+        from $tmpTblNm i
         join apidbtuning.geneid gid on lower(gid.id) = lower(i.input_id)
         where gid.project_id = '$projectId'
         union all
@@ -112,7 +110,7 @@ matched as (
         select i.input_id, ta.org_abbrev, ta.gene_source_id,
                0 as is_identity_mapping,
                1 as is_transcript
-        from inputs i
+        from $tmpTblNm i
         join apidbtuning.transcriptattributes ta on ta.source_id = i.input_id
         where ta.project_id = '$projectId'
     ) c
@@ -126,7 +124,7 @@ with $matchedCtes,
 other as (
     select i.input_id,
            string_agg(distinct gid.project_id, ', ' order by gid.project_id) as other_projects
-    from inputs i
+    from $tmpTblNm i
     join apidbtuning.geneid gid on lower(gid.id) = lower(i.input_id)
     where gid.project_id <> '$projectId'
     group by i.input_id
@@ -137,7 +135,7 @@ select i.input_id,
        min(case when m.number_matched = 1 then m.is_identity_mapping end) as is_identity_mapping,  -- 1 only if every unique mapping is identical
        max(case when m.number_matched = 1 then m.is_transcript end) as is_transcript,
        min(o.other_projects)                                         as other_projects
-from inputs i
+from $tmpTblNm i
 left join matched m on m.input_id = i.input_id
 left join other o on o.input_id = i.input_id
 group by i.input_id
@@ -190,6 +188,10 @@ order by m.gene
   }
   $geneSth->finish();
   close($geneDebugFh) if $geneDebugFh;
+
+  my $dur = time - $start;
+
+  print STDERR "Done alidating user IDs ($dur seconds)\n";
 
   return (\@validGeneIds, $numberMapped, $numberNotFound, $numberNonUnique, $numberIdentical, [sort keys %organisms], [sort keys %otherProjects], $numberTranscripts);
 }
